@@ -710,7 +710,7 @@ RE::~RE() {
 
 // Returns true if and only if regular expression re matches the entire str.
 bool RE::FullMatch(const char* str, const RE& re) {
-  if (!re.is_valid_) return false;
+  if (!re.is_valid_ || str == nullptr) return false;
 
   regmatch_t match;
   return regexec(&re.full_regex_, str, 1, &match, 0) == 0;
@@ -719,7 +719,7 @@ bool RE::FullMatch(const char* str, const RE& re) {
 // Returns true if and only if regular expression re matches a substring of
 // str (including str itself).
 bool RE::PartialMatch(const char* str, const RE& re) {
-  if (!re.is_valid_) return false;
+  if (!re.is_valid_ || str == nullptr) return false;
 
   regmatch_t match;
   return regexec(&re.partial_regex_, str, 1, &match, 0) == 0;
@@ -727,7 +727,13 @@ bool RE::PartialMatch(const char* str, const RE& re) {
 
 // Initializes an RE from its string representation.
 void RE::Init(const char* regex) {
-  pattern_ = regex;
+  pattern_ = regex == nullptr ? "" : regex;
+  is_valid_ = false;
+
+  if (regex == nullptr) {
+    ADD_FAILURE() << "NULL is not a valid regular expression.";
+    return;
+  }
 
   // NetBSD (and Android, which takes its regex implemntation from NetBSD) does
   // not include the GNU regex extensions (such as Perl style character classes
@@ -747,17 +753,15 @@ void RE::Init(const char* regex) {
 
   snprintf(full_pattern, full_regex_len, "^(%s)$", regex);
   int error = regcomp(&full_regex_, full_pattern, reg_flags);
-  // We want to call regcomp(&partial_regex_, ...) even if the
-  // previous expression returns false.  Otherwise partial_regex_ may
-  // not be properly initialized can may cause trouble when it's
-  // freed.
-  //
   // Some implementation of POSIX regex (e.g. on at least some
   // versions of Cygwin) doesn't accept the empty string as a valid
   // regex.  We change it to an equivalent form "()" to be safe.
   if (!error) {
     const char* const partial_regex = (*regex == '\0') ? "()" : regex;
     error = regcomp(&partial_regex_, partial_regex, reg_flags);
+    if (error != 0) {
+      regfree(&full_regex_);
+    }
   }
   is_valid_ = error == 0;
   EXPECT_EQ(error, 0) << "Regular expression \"" << regex

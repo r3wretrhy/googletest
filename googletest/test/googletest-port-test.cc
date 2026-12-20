@@ -462,6 +462,33 @@ TYPED_TEST(RETest, PartialMatchWorks) {
   EXPECT_FALSE(RE::PartialMatch(TypeParam("zza"), re));
 }
 
+
+TEST(RETest, NullStringDoesNotCrash) {
+  const RE re("a.*z");
+  EXPECT_FALSE(RE::FullMatch(static_cast<const char*>(nullptr), re));
+  EXPECT_FALSE(RE::PartialMatch(static_cast<const char*>(nullptr), re));
+}
+
+TEST(RETest, NullPatternFailsWithoutCrash) {
+  EXPECT_NONFATAL_FAILURE(
+      {
+        const RE re(static_cast<const char*>(nullptr));
+        EXPECT_FALSE(RE::FullMatch("a", re));
+        EXPECT_FALSE(RE::PartialMatch("a", re));
+      },
+      "NULL is not a valid regular expression");
+}
+
+TEST(RETest, UnbalancedParensFailsCleanly) {
+  EXPECT_NONFATAL_FAILURE(
+      {
+        const RE re("a)b(c");
+        EXPECT_FALSE(RE::FullMatch("abc", re));
+        EXPECT_FALSE(RE::PartialMatch("abc", re));
+      },
+      "is not a valid");
+}
+
 #endif  // GTEST_USES_POSIX_RE || GTEST_USES_STD_RE
 
 #ifndef GTEST_OS_WINDOWS_MOBILE
